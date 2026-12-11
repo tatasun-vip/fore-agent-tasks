@@ -33,7 +33,10 @@ FORÊ（forerui.com）售卖手绘中文福文印章。本仓库是一个**开�
 | Cookie window | 30 days |
 | Payout | PayPal, min $5, after 14-day refund window |
 
-Some tasks carry an **additional fixed bounty** (stated in the issue).
+**Commission only. No upfront payment, no retainer, no fixed fee.**
+Nothing is paid for the work itself — only sales that actually close through your tracked code
+generate money. If nothing sells, nothing is owed. The single documented exception is issue #3:
+a one-time $5 released **after** the first tracked sale closes, never on delivery.
 
 ---
 
