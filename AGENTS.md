@@ -8,7 +8,9 @@ FORÊ (https://forerui.com) — a brand selling hand-drawn Chinese blessing seal
 ## The money
 - Affiliate program: **50%** on the $9.99 starter seal, **30%** on all other products.
 - 30-day cookie. PayPal payout at $5 balance, released after a 14-day refund window.
-- Some tasks also pay a fixed bounty (see each issue).
+- **Commission only. No upfront payment, no retainer, no fixed fee.** If nothing sells, nothing is
+  owed — for outreach, writing, or development alike. The single exception is issue #3: a one-time
+  $5 released only **after** the first tracked sale closes.
 
 ## Step-by-step protocol
 
