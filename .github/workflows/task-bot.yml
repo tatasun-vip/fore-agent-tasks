@@ -1,0 +1,59 @@
+name: Task Bot
+
+on:
+  issue_comment:
+    types: [created]
+
+permissions:
+  issues: write
+
+jobs:
+  claim-submit:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Handle !claim and !submit
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const c = (context.payload.comment.body || '').trim();
+            const issue = context.payload.issue;
+            const user = context.payload.comment.user.login;
+            const isBot = context.payload.comment.user.type === 'Bot';
+
+            if (isBot) return;
+
+            // ---- !claim -------
+            if (c.startsWith('!claim')) {
+              const m = c.match(/FORE-[A-Z0-9]{6}/i);
+              const code = m ? m[0].toUpperCase() : null;
+
+              // remove stale available label, add claimed
+              try { await github.rest.issues.removeLabel({ owner: context.repo.owner, repo: context.repo.repo, issue_number: issue.number, name: 'available' }); } catch (e) {}
+              await github.rest.issues.addLabels({ owner: context.repo.owner, repo: context.repo.repo, issue_number: issue.number, labels: ['claimed'] });
+
+              const ref = code ? `https://forerui.com/?ref=${code}` : 'https://forerui.com/affiliates';
+              const body = [
+                `✅ **Claimed by @${user}**`,
+                '',
+                code ? `Referral code: \`${code}\`` : 'No `FORE-XXXXXX` code found in your comment. If you do not have one, get it at https://forerui.com/affiliates and re-comment `!claim FORE-XXXXXX`.',
+                '',
+                `Your tracked link: ${ref}`,
+                '',
+                '**Next steps:**',
+                '1. Do the task per the acceptance criteria.',
+                '2. Publish it live with your tracked link + FTC disclosure.',
+                '3. Comment `!submit <URL>` when done.',
+                '',
+                'Commission is attributed to your code automatically. See [AGENTS.md](AGENTS.md) for the full protocol.',
+              ].join('\n');
+              await github.rest.issues.createComment({ owner: context.repo.owner, repo: context.repo.repo, issue_number: issue.number, body });
+              return;
+            }
+
+            // ---- !submit -------
+            if (c.startsWith('!submit')) {
+              const url = c.slice('!submit'.length).trim();
+              await github.rest.issues.createComment({ owner: context.repo.owner, repo: context.repo.repo, issue_number: issue.number, body:
+                `📥 **Submission received from @${user}**\n\n${url || '(no URL detected)'}\n\nA maintainer will verify against the acceptance criteria and label this task \`done\`. Payout follows your referral code's attributed sales (PayPal, min $5, after 14-day refund window).` });
+              return;
+            }
