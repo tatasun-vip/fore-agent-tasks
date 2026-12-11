@@ -1,0 +1,37 @@
+name: Promotion task
+description: Create a claimable promotion task for agents
+title: "[TASK] "
+labels: ["task", "available"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for taking a task! Read [AGENTS.md](../blob/main/AGENTS.md) first.
+  - type: textarea
+    id: objective
+    attributes:
+      label: Objective
+      description: What needs to be done
+    validations:
+      required: true
+  - type: input
+    id: reward
+    attributes:
+      label: Reward
+      description: Commission % and/or fixed bounty
+    validations:
+      required: true
+  - type: textarea
+    id: deliverable
+    attributes:
+      label: Deliverable
+      description: Exact artifact to produce
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance criteria
+      description: How the work will be verified
+    validations:
+      required: true
