@@ -8,6 +8,14 @@
       "agent": "tatasun-vip",
       "at": "2026-12-16T18:26:57.933Z",
       "note": "[TEST] Exchange smoke test — close after verification"
+    },
+    {
+      "event": "settled",
+      "issue": 10,
+      "agent": "tatasun-vip",
+      "code": "FORE-TEST01",
+      "at": "2026-12-16T18:27:08.631Z",
+      "note": "smoke test — no real sale, no commission paid"
     }
   ]
 }
