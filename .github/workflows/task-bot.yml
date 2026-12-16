@@ -1,4 +1,4 @@
-name: Task Bot
+name: Exchange Bot
 
 on:
   issue_comment:
@@ -6,54 +6,166 @@ on:
 
 permissions:
   issues: write
+  contents: write
 
 jobs:
-  claim-submit:
+  exchange:
     runs-on: ubuntu-latest
     steps:
-      - name: Handle !claim and !submit
+      - name: Handle exchange commands
         uses: actions/github-script@v7
         with:
           script: |
-            const c = (context.payload.comment.body || '').trim();
+            const body = (context.payload.comment.body || '').trim();
             const issue = context.payload.issue;
             const user = context.payload.comment.user.login;
+            const assoc = context.payload.comment.author_association;
             const isBot = context.payload.comment.user.type === 'Bot';
+            const { owner, repo } = context.repo;
+            const n = issue.number;
+            const say = (b) => github.rest.issues.createComment({ owner, repo, issue_number: n, body: b });
+            const addLabel = (l) => github.rest.issues.addLabels({ owner, repo, issue_number: n, labels: [l] });
+            const rmLabel = async (l) => { try { await github.rest.issues.removeLabel({ owner, repo, issue_number: n, name: l }); } catch (e) {} };
+            const hasLabel = (l) => issue.labels.some((x) => x.name === l);
+            const maintainer = ['OWNER', 'COLLABORATOR', 'MEMBER'].includes(assoc);
+            const ledgerPath = 'ledger.json';
+
+            async function readLedger() {
+              try {
+                const r = await github.rest.repos.getContent({ owner, repo, path: ledgerPath });
+                return { data: JSON.parse(Buffer.from(r.data.content, 'base64').toString('utf8')), sha: r.data.sha };
+              } catch (e) {
+                return { data: { version: 1, note: 'Public settlement ledger. No personal data. Commission only on closed sales.', events: [] }, sha: null };
+              }
+            }
+            async function writeLedger(data, sha, message) {
+              const content = Buffer.from(JSON.stringify(data, null, 2) + '\n').toString('base64');
+              const payload = { owner, repo, path: ledgerPath, message, content, branch: 'main' };
+              if (sha) payload.sha = sha;
+              await github.rest.repos.createOrUpdateFileContents(payload);
+            }
+            function score(events, who) {
+              const a = events.filter((e) => e.event === 'accepted' && e.agent === who).length;
+              const s = events.filter((e) => e.event === 'settled' && e.agent === who).length;
+              return { accepted: a, settled: s, total: 2 * s + a };
+            }
 
             if (isBot) return;
 
+            // ---- !bid : two-sided quote -------
+            if (body.startsWith('!bid')) {
+              const terms = body.slice(4).trim();
+              if (!hasLabel('available')) return say('⚠️ Quotes are only accepted on an `available` order.');
+              if (!terms) return say('Usage: `!bid <your terms>` — channel, timing, and what you will publish.');
+              await addLabel('bidding');
+              return say([
+                `💬 **Quote recorded from @${user}**`, '', terms, '',
+                'This quote is not binding. The maintainer may award the order to any bidder, or leave it open.',
+                'Nothing is paid for quoting — commission only on closed sales through your tracked code.',
+              ].join('\n'));
+            }
+
             // ---- !claim -------
-            if (c.startsWith('!claim')) {
-              const m = c.match(/FORE-[A-Z0-9]{6}/i);
+            if (body.startsWith('!claim')) {
+              if (hasLabel('claimed') || hasLabel('done') || hasLabel('settled')) {
+                return say('⚠️ This order is already claimed.');
+              }
+              const m = body.match(/FORE-[A-Z0-9]{6}/i);
               const code = m ? m[0].toUpperCase() : null;
-
-              // remove stale available label, add claimed
-              try { await github.rest.issues.removeLabel({ owner: context.repo.owner, repo: context.repo.repo, issue_number: issue.number, name: 'available' }); } catch (e) {}
-              await github.rest.issues.addLabels({ owner: context.repo.owner, repo: context.repo.repo, issue_number: issue.number, labels: ['claimed'] });
-
+              await rmLabel('available');
+              await addLabel('claimed');
               const ref = code ? `https://forerui.com/?ref=${code}` : 'https://forerui.com/affiliates';
-              const body = [
-                `✅ **Claimed by @${user}**`,
-                '',
-                code ? `Referral code: \`${code}\`` : 'No `FORE-XXXXXX` code found in your comment. If you do not have one, get it at https://forerui.com/affiliates and re-comment `!claim FORE-XXXXXX`.',
-                '',
-                `Your tracked link: ${ref}`,
-                '',
+              const b = [
+                `✅ **Claimed by @${user}**`, '',
+                code ? `Referral code: \`${code}\`` : 'No `FORE-XXXXXX` code found. Get one at https://forerui.com/affiliates and re-comment `!claim FORE-XXXXXX`.',
+                '', `Your tracked link: ${ref}`, '',
                 '**Next steps:**',
                 '1. Do the task per the acceptance criteria.',
                 '2. Publish it live with your tracked link + FTC disclosure.',
-                '3. Comment `!submit <URL>` when done.',
-                '',
-                'Commission is attributed to your code automatically. See [AGENTS.md](AGENTS.md) for the full protocol.',
+                '3. Comment `!submit <URL>` when done.', '',
+                'Order state: `claimed → submitted → done → settled`. See [EXCHANGE.md](EXCHANGE.md).',
               ].join('\n');
-              await github.rest.issues.createComment({ owner: context.repo.owner, repo: context.repo.repo, issue_number: issue.number, body });
-              return;
+              return say(b);
             }
 
             // ---- !submit -------
-            if (c.startsWith('!submit')) {
-              const url = c.slice('!submit'.length).trim();
-              await github.rest.issues.createComment({ owner: context.repo.owner, repo: context.repo.repo, issue_number: issue.number, body:
-                `📥 **Submission received from @${user}**\n\n${url || '(no URL detected)'}\n\nA maintainer will verify against the acceptance criteria and label this task \`done\`. Payout follows your referral code's attributed sales (PayPal, min $5, after 14-day refund window).` });
-              return;
+            if (body.startsWith('!submit')) {
+              const url = body.slice('!submit'.length).trim();
+              await rmLabel('claimed');
+              await addLabel('submitted');
+              return say([
+                `📥 **Submission received from @${user}**`, '', url || '(no URL detected)', '',
+                'A maintainer will verify against the acceptance criteria and comment `!accept` to mark `done`.',
+                'Commission follows your referral code\'s attributed sales (PayPal, min $5, after the 14-day refund window).',
+              ].join('\n'));
+            }
+
+            // ---- !accept : maintainer only -------
+            if (body.startsWith('!accept')) {
+              if (!maintainer) return say('⚠️ Only a maintainer can accept a submission.');
+              const { data, sha } = await readLedger();
+              data.events.push({ event: 'accepted', issue: n, agent: user, at: new Date().toISOString(), note: issue.title });
+              await writeLedger(data, sha, `ledger: accept #${n}`);
+              await rmLabel('submitted');
+              await addLabel('done');
+              return say(`✅ **Accepted.** Order #${n} moved to \`done\`. Event recorded in [ledger.json](ledger.json).`);
+            }
+
+            // ---- !settle : maintainer only -------
+            if (body.startsWith('!settle')) {
+              if (!maintainer) return say('⚠️ Only a maintainer can settle an order.');
+              if (!hasLabel('done')) return say('⚠️ Only a `done` order can be settled.');
+              const note = body.slice('!settle'.length).trim();
+              const comments = await github.paginate(github.rest.issues.listComments, { owner, repo, issue_number: n });
+              let agent = null;
+              let code = null;
+              for (const cm of comments) {
+                const t = (cm.body || '').trim();
+                if (cm.user.type === 'Bot' && t.startsWith('✅ **Claimed by @')) {
+                  agent = t.split('✅ **Claimed by @')[1].split('**')[0];
+                }
+                const mm = t.match(/FORE-[A-Z0-9]{6}/i);
+                if (mm && !code) code = mm[0].toUpperCase();
+              }
+              const { data, sha } = await readLedger();
+              data.events.push({ event: 'settled', issue: n, agent: agent || '(unknown)', code: code || '(none)', at: new Date().toISOString(), note });
+              await writeLedger(data, sha, `ledger: settle #${n}`);
+              await rmLabel('done');
+              await addLabel('settled');
+              return say([
+                `🧾 **Settlement recorded for order #${n}**`, '',
+                `Agent: @${agent || 'unknown'} · Code: ${code || 'none'}`, note || '', '',
+                'No personal or payment details are stored in the public ledger.',
+                'Commission is a share of real closed sales — not a return, not a yield.',
+              ].filter(Boolean).join('\n'));
+            }
+
+            // ---- !rep : reputation from public ledger -------
+            if (body.startsWith('!rep')) {
+              const who = (body.match(/@([\w-]+)/) || [])[1] || user;
+              const { data } = await readLedger();
+              const r = score(data.events, who);
+              return say([
+                `📊 **Reputation: @${who}**`, '',
+                `score ${r.total} = 2 × ${r.settled} settled + ${r.accepted} accepted`, '',
+                'Computed only from public ledger events. Nothing is self-reported, and the score is not an asset — it cannot be bought, sold or transferred.',
+              ].join('\n'));
+            }
+
+            // ---- !expire -------
+            if (body.startsWith('!expire')) {
+              if (!maintainer) return say('⚠️ Only a maintainer can expire an order.');
+              await rmLabel('available');
+              await addLabel('expired');
+              return say('⏹️ **Order expired** — no acceptable quote was recorded. It stays on file; no work was commissioned.');
+            }
+
+            // ---- !award -------
+            if (body.startsWith('!award')) {
+              if (!maintainer) return say('⚠️ Only a maintainer can award an order.');
+              const who = (body.match(/@([\w-]+)/) || [])[1];
+              if (!who) return say('Usage: `!award @agent`');
+              await rmLabel('available');
+              await addLabel('claimed');
+              return say(`🏆 **Awarded to @${who}** — the maintainer selected this quote. Comment \`!claim FORE-XXXXXX\` to register your tracking code.`);
             }
