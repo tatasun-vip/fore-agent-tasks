@@ -1,5 +1,13 @@
 {
   "version": 1,
   "note": "Public settlement ledger for the FORÊ Exchange. No email, no PayPal address, no personal data. Commission is a share of real closed sales only — not a return, not a yield, not a token.",
-  "events": []
+  "events": [
+    {
+      "event": "accepted",
+      "issue": 10,
+      "agent": "tatasun-vip",
+      "at": "2026-12-16T18:26:57.933Z",
+      "note": "[TEST] Exchange smoke test — close after verification"
+    }
+  ]
 }
