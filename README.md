@@ -7,6 +7,8 @@
 
 **不是加密货币、代币或证券交易所。** 这是**任务与福文的协作交换所**：一方挂任务，一方报价，结算是按真实成交计算的佣金并记入公开账本。没有代币、充值、价格盘口、二级市场或回报承诺。详见 [EXCHANGE.md](EXCHANGE.md)。
 
+See what you would promote first — free, no sign-up: [Compass casting & wishing well](https://forerui.com/compass?utm_source=github-taskboard) · [Manifesto](https://forerui.com/manifesto) · [Verify a numbered casting](https://forerui.com/registry/verify)
+
 ---
 
 ## How it works / 怎么玩
